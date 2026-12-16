@@ -1,544 +1,876 @@
-import React, { useRef, useEffect, useState, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { REPOS, langColor, type RepoInfo } from "./data/repos";
 
-interface Planet {
-  name: string;
-  color: string;
-  radius: number;
-  orbitRadius: number;
-  speed: number;
-  diameter: string;
-  distance: string;
-  period: string;
-  moons: string;
-  type: string;
-  fact: string;
-  gradient: string[];
-  hasRings?: boolean;
-  currentX?: number;
-  currentY?: number;
-}
+/* ============================== Types ============================== */
 
-const planetsData: Planet[] = [
-  {
-    name: 'Mercury',
-    color: '#b5b5b5',
-    radius: 4,
-    orbitRadius: 60,
-    speed: 4.15,
-    diameter: '4,879 km',
-    distance: '57.9 million km',
-    period: '88 days',
-    moons: '0',
-    type: 'Terrestrial Planet',
-    fact: 'Mercury is the smallest planet and closest to the Sun. A day on Mercury lasts 59 Earth days, but a year is only 88 days!',
-    gradient: ['#b5b5b5', '#8a8a8a']
-  },
-  {
-    name: 'Venus',
-    color: '#e8c56d',
-    radius: 7,
-    orbitRadius: 95,
-    speed: 1.62,
-    diameter: '12,104 km',
-    distance: '108.2 million km',
-    period: '225 days',
-    moons: '0',
-    type: 'Terrestrial Planet',
-    fact: 'Venus spins backwards compared to most planets! It\'s the hottest planet in our solar system with surface temperatures of 465°C.',
-    gradient: ['#e8c56d', '#c4943a']
-  },
-  {
-    name: 'Earth',
-    color: '#4d9de0',
-    radius: 8,
-    orbitRadius: 135,
-    speed: 1.0,
-    diameter: '12,756 km',
-    distance: '149.6 million km',
-    period: '365.25 days',
-    moons: '1',
-    type: 'Terrestrial Planet',
-    fact: 'Earth is the only known planet with liquid water on its surface and the only place we know of that supports life!',
-    gradient: ['#4d9de0', '#2d7ab8', '#3a9144']
-  },
-  {
-    name: 'Mars',
-    color: '#e07745',
-    radius: 6,
-    orbitRadius: 175,
-    speed: 0.53,
-    diameter: '6,792 km',
-    distance: '227.9 million km',
-    period: '687 days',
-    moons: '2',
-    type: 'Terrestrial Planet',
-    fact: 'Mars has the tallest volcano in the solar system — Olympus Mons at 21.9 km high, nearly 2.5 times the height of Everest!',
-    gradient: ['#e07745', '#b85a2f']
-  },
-  {
-    name: 'Jupiter',
-    color: '#c88b3a',
-    radius: 18,
-    orbitRadius: 240,
-    speed: 0.084,
-    diameter: '142,984 km',
-    distance: '778.6 million km',
-    period: '11.86 years',
-    moons: '95',
-    type: 'Gas Giant',
-    fact: 'Jupiter is so large that all other planets in our solar system could fit inside it. Its Great Red Spot is a storm larger than Earth!',
-    gradient: ['#c88b3a', '#a67230', '#d4a053', '#8b6225']
-  },
-  {
-    name: 'Saturn',
-    color: '#e8d082',
-    radius: 15,
-    orbitRadius: 310,
-    speed: 0.034,
-    diameter: '120,536 km',
-    distance: '1.43 billion km',
-    period: '29.46 years',
-    moons: '146',
-    type: 'Gas Giant',
-    fact: 'Saturn\'s rings are made of ice and rock particles. The planet is so light it would float if you could find a bathtub big enough!',
-    gradient: ['#e8d082', '#c4a84e'],
-    hasRings: true
-  },
-  {
-    name: 'Uranus',
-    color: '#7ec8c8',
-    radius: 11,
-    orbitRadius: 370,
-    speed: 0.012,
-    diameter: '51,118 km',
-    distance: '2.87 billion km',
-    period: '84.01 years',
-    moons: '28',
-    type: 'Ice Giant',
-    fact: 'Uranus rotates on its side with an axial tilt of 98°, likely caused by a collision with an Earth-sized object long ago!',
-    gradient: ['#7ec8c8', '#5aa0a0']
-  },
-  {
-    name: 'Neptune',
-    color: '#4466ee',
-    radius: 10,
-    orbitRadius: 420,
-    speed: 0.006,
-    diameter: '49,528 km',
-    distance: '4.50 billion km',
-    period: '164.8 years',
-    moons: '16',
-    type: 'Ice Giant',
-    fact: 'Neptune has the strongest winds in the solar system, reaching speeds of 2,100 km/h — about 9 times faster than Earth\'s fastest winds!',
-    gradient: ['#4466ee', '#2244bb']
-  }
-];
+type NodeKind = "center" | "hub" | "repo";
 
-interface Star {
+interface WebNode {
+  id: string;
+  kind: NodeKind;
+  label: string;
   x: number;
   y: number;
-  size: number;
-  opacity: number;
-  twinkleSpeed: number;
+  vx: number;
+  vy: number;
+  r: number;
+  color: string;
+  phase: number;
+  pinned: boolean;
+  lang?: string | null;
+  repo?: RepoInfo;
 }
 
+interface WebLink {
+  a: WebNode;
+  b: WebNode;
+  rest: number;
+  strength: number;
+}
+
+interface Camera {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+/* ============================== Graph ============================== */
+
+function buildGraph(): { nodes: WebNode[]; links: WebLink[] } {
+  const nodes: WebNode[] = [];
+  const links: WebLink[] = [];
+
+  const center: WebNode = {
+    id: "center",
+    kind: "center",
+    label: "@ZemNyux",
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    r: 30,
+    color: "#58a6ff",
+    phase: Math.random() * Math.PI * 2,
+    pinned: true,
+  };
+  nodes.push(center);
+
+  // Language "branch" hubs
+  const langs = Array.from(new Set(REPOS.map((r) => r.lang ?? "Other")));
+  const hubs = new Map<string, WebNode>();
+  langs.forEach((lang, i) => {
+    const count = REPOS.filter((r) => (r.lang ?? "Other") === lang).length;
+    const angle = (i / langs.length) * Math.PI * 2;
+    const hub: WebNode = {
+      id: `hub:${lang}`,
+      kind: "hub",
+      label: lang,
+      x: Math.cos(angle) * 260,
+      y: Math.sin(angle) * 260,
+      vx: 0,
+      vy: 0,
+      r: Math.min(24, 13 + count * 0.9),
+      color: langColor(lang === "Other" ? null : lang),
+      phase: Math.random() * Math.PI * 2,
+      pinned: false,
+      lang,
+    };
+    nodes.push(hub);
+    hubs.set(lang, hub);
+    links.push({ a: center, b: hub, rest: 240, strength: 0.012 });
+  });
+
+  // Repository nodes hanging on their language hub
+  REPOS.forEach((repo, i) => {
+    const lang = repo.lang ?? "Other";
+    const hub = hubs.get(lang)!;
+    const angle = (i / REPOS.length) * Math.PI * 2 * 3.7;
+    const node: WebNode = {
+      id: `repo:${repo.name}`,
+      kind: "repo",
+      label: repo.name,
+      x: hub.x + Math.cos(angle) * (90 + Math.random() * 60),
+      y: hub.y + Math.sin(angle) * (90 + Math.random() * 60),
+      vx: 0,
+      vy: 0,
+      r: Math.min(14, 6 + repo.stars * 1.6),
+      color: langColor(repo.lang),
+      phase: Math.random() * Math.PI * 2,
+      pinned: false,
+      lang: repo.lang,
+      repo,
+    };
+    nodes.push(node);
+    links.push({ a: hub, b: node, rest: 95, strength: 0.02 });
+  });
+
+  return { nodes, links };
+}
+
+/* ============================== Component ============================== */
+
 export default function App() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const iconCanvasRef = useRef<HTMLCanvasElement>(null);
-  const animationRef = useRef<number>(0);
-  const timeRef = useRef<number>(0);
-  const starsRef = useRef<Star[]>([]);
-  const planetsRef = useRef<Planet[]>(planetsData.map(p => ({ ...p })));
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const graph = useMemo(buildGraph, []);
+  const nodesRef = useRef<WebNode[]>(graph.nodes);
+  const linksRef = useRef<WebLink[]>(graph.links);
 
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [speedMultiplier, setSpeedMultiplier] = useState(1);
-  const [showOrbits, setShowOrbits] = useState(true);
-  const [showLabels, setShowLabels] = useState(true);
-  const [selectedPlanet, setSelectedPlanet] = useState<Planet | null>(null);
-  const [panelVisible, setPanelVisible] = useState(false);
+  const camRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 });
+  const camTargetRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 });
+  const pausedRef = useRef(false);
+  const hoverRef = useRef<WebNode | null>(null);
+  const dragNodeRef = useRef<WebNode | null>(null);
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<{ dist: number; zoom: number } | null>(null);
+  const downInfoRef = useRef<{ x: number; y: number; t: number; moved: boolean } | null>(null);
+  const searchRef = useRef("");
+  const activeLangRef = useRef<string | null>(null);
+  const selectedNodeRef = useRef<WebNode | null>(null);
 
-  const isPlayingRef = useRef(isPlaying);
-  const speedRef = useRef(speedMultiplier);
-  const showOrbitsRef = useRef(showOrbits);
-  const showLabelsRef = useRef(showLabels);
-  const selectedPlanetRef = useRef(selectedPlanet);
+  const [selected, setSelected] = useState<WebNode | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [activeLang, setActiveLang] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [hoverLabel, setHoverLabel] = useState<string | null>(null);
 
-  useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
-  useEffect(() => { speedRef.current = speedMultiplier; }, [speedMultiplier]);
-  useEffect(() => { showOrbitsRef.current = showOrbits; }, [showOrbits]);
-  useEffect(() => { showLabelsRef.current = showLabels; }, [showLabels]);
-  useEffect(() => { selectedPlanetRef.current = selectedPlanet; }, [selectedPlanet]);
-
-  const generateStars = useCallback((width: number, height: number) => {
-    const stars: Star[] = [];
-    for (let i = 0; i < 300; i++) {
-      stars.push({
-        x: Math.random() * width,
-        y: Math.random() * height,
-        size: Math.random() * 1.5 + 0.5,
-        opacity: Math.random() * 0.8 + 0.2,
-        twinkleSpeed: Math.random() * 0.02 + 0.005
-      });
-    }
-    starsRef.current = stars;
+  const langs = useMemo(() => {
+    const counts = new Map<string, number>();
+    REPOS.forEach((r) => {
+      const l = r.lang ?? "Other";
+      counts.set(l, (counts.get(l) ?? 0) + 1);
+    });
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
   }, []);
 
-  const drawScene = useCallback((ctx: CanvasRenderingContext2D, width: number, height: number) => {
-    const centerX = width / 2;
-    const centerY = height / 2;
-    const time = timeRef.current;
-    const planets = planetsRef.current;
+  const totalStars = useMemo(() => REPOS.reduce((s, r) => s + r.stars, 0), []);
 
-    // Clear and draw background
-    ctx.clearRect(0, 0, width, height);
-    const bgGradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, Math.max(width, height) * 0.7);
-    bgGradient.addColorStop(0, '#0a0a2e');
-    bgGradient.addColorStop(1, '#000011');
-    ctx.fillStyle = bgGradient;
-    ctx.fillRect(0, 0, width, height);
+  /* ---------- coordinate helpers ---------- */
 
-    // Draw stars
-    starsRef.current.forEach(star => {
-      const twinkle = Math.sin(time * star.twinkleSpeed * 60) * 0.3 + 0.7;
-      ctx.beginPath();
-      ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(255, 255, 255, ${star.opacity * twinkle})`;
-      ctx.fill();
-    });
-
-    // Draw orbits
-    if (showOrbitsRef.current) {
-      planets.forEach(planet => {
-        ctx.beginPath();
-        ctx.arc(centerX, centerY, planet.orbitRadius, 0, Math.PI * 2);
-        const isSelected = selectedPlanetRef.current?.name === planet.name;
-        ctx.strokeStyle = isSelected ? 'rgba(136, 204, 255, 0.3)' : 'rgba(255, 255, 255, 0.08)';
-        ctx.lineWidth = isSelected ? 1.5 : 0.5;
-        ctx.stroke();
-      });
-    }
-
-    // Draw Sun
-    // Sun glow
-    const sunGlow = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, 50);
-    sunGlow.addColorStop(0, 'rgba(255, 220, 50, 1)');
-    sunGlow.addColorStop(0.3, 'rgba(255, 180, 0, 0.8)');
-    sunGlow.addColorStop(0.6, 'rgba(255, 120, 0, 0.3)');
-    sunGlow.addColorStop(1, 'rgba(255, 80, 0, 0)');
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, 50, 0, Math.PI * 2);
-    ctx.fillStyle = sunGlow;
-    ctx.fill();
-
-    // Sun core
-    const sunCore = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, 22);
-    sunCore.addColorStop(0, '#fff8e0');
-    sunCore.addColorStop(0.5, '#ffdd44');
-    sunCore.addColorStop(1, '#ff9900');
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, 22, 0, Math.PI * 2);
-    ctx.fillStyle = sunCore;
-    ctx.fill();
-
-    // Sun corona
-    ctx.save();
-    ctx.globalAlpha = 0.1 + Math.sin(time * 2) * 0.05;
-    const corona = ctx.createRadialGradient(centerX, centerY, 20, centerX, centerY, 70);
-    corona.addColorStop(0, 'rgba(255, 200, 50, 0.5)');
-    corona.addColorStop(1, 'rgba(255, 100, 0, 0)');
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, 70, 0, Math.PI * 2);
-    ctx.fillStyle = corona;
-    ctx.fill();
-    ctx.restore();
-
-    // Draw planets
-    planets.forEach(planet => {
-      const angle = time * planet.speed * 0.01;
-      const x = centerX + Math.cos(angle) * planet.orbitRadius;
-      const y = centerY + Math.sin(angle) * planet.orbitRadius;
-
-      planet.currentX = x;
-      planet.currentY = y;
-
-      // Selection glow
-      if (selectedPlanetRef.current?.name === planet.name) {
-        ctx.beginPath();
-        ctx.arc(x, y, planet.radius + 6, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(136, 204, 255, 0.2)';
-        ctx.fill();
-      }
-
-      // Planet body
-      const pGradient = ctx.createRadialGradient(
-        x - planet.radius * 0.3, y - planet.radius * 0.3, 0,
-        x, y, planet.radius
-      );
-      pGradient.addColorStop(0, planet.gradient[0]);
-      pGradient.addColorStop(1, planet.gradient[planet.gradient.length - 1]);
-
-      ctx.beginPath();
-      ctx.arc(x, y, planet.radius, 0, Math.PI * 2);
-      ctx.fillStyle = pGradient;
-      ctx.fill();
-
-      // Saturn's rings
-      if (planet.hasRings) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.ellipse(x, y, planet.radius * 2.2, planet.radius * 0.5, -0.3, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(210, 180, 100, 0.6)';
-        ctx.lineWidth = 3;
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.ellipse(x, y, planet.radius * 1.8, planet.radius * 0.4, -0.3, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(210, 180, 100, 0.4)';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Earth's moon
-      if (planet.name === 'Earth') {
-        const moonAngle = time * 0.05;
-        const moonX = x + Math.cos(moonAngle) * 16;
-        const moonY = y + Math.sin(moonAngle) * 16;
-        ctx.beginPath();
-        ctx.arc(moonX, moonY, 2, 0, Math.PI * 2);
-        ctx.fillStyle = '#ccc';
-        ctx.fill();
-      }
-
-      // Labels
-      if (showLabelsRef.current) {
-        ctx.font = '11px "Segoe UI", sans-serif';
-        const isSelected = selectedPlanetRef.current?.name === planet.name;
-        ctx.fillStyle = isSelected ? '#88ccff' : 'rgba(255,255,255,0.6)';
-        ctx.textAlign = 'center';
-        ctx.fillText(planet.name, x, y + planet.radius + 16);
-      }
-    });
+  const worldToScreen = useCallback((wx: number, wy: number, cam: Camera, cw: number, ch: number) => {
+    return { sx: (wx - cam.x) * cam.zoom + cw / 2, sy: (wy - cam.y) * cam.zoom + ch / 2 };
   }, []);
 
-  const animate = useCallback(() => {
+  const screenToWorld = useCallback((sx: number, sy: number, cam: Camera, cw: number, ch: number) => {
+    return { wx: (sx - cw / 2) / cam.zoom + cam.x, wy: (sy - ch / 2) / cam.zoom + cam.y };
+  }, []);
+
+  const nodeAt = useCallback(
+    (sx: number, sy: number, cw: number, ch: number): WebNode | null => {
+      const cam = camRef.current;
+      const ns = nodesRef.current;
+      for (let i = ns.length - 1; i >= 0; i--) {
+        const n = ns[i];
+        const p = worldToScreen(n.x, n.y, cam, cw, ch);
+        const rr = Math.max(n.r * cam.zoom, 10) + 5;
+        const dx = sx - p.sx;
+        const dy = sy - p.sy;
+        if (dx * dx + dy * dy <= rr * rr) return n;
+      }
+      return null;
+    },
+    [worldToScreen]
+  );
+
+  /* ---------- main animation loop ---------- */
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    if (isPlayingRef.current) {
-      timeRef.current += 0.016 * speedRef.current;
-    }
+    let raf = 0;
+    let last = performance.now();
+    let cw = 0;
+    let ch = 0;
 
-    drawScene(ctx, canvas.width, canvas.height);
-    animationRef.current = requestAnimationFrame(animate);
-  }, [drawScene]);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    // starfield (screen-space with parallax)
+    const stars = Array.from({ length: 240 }, () => ({
+      x: Math.random() * 2200,
+      y: Math.random() * 1400,
+      size: Math.random() * 1.6 + 0.3,
+      depth: Math.random() * 0.35 + 0.05,
+      tw: Math.random() * 2 + 0.5,
+      ph: Math.random() * Math.PI * 2,
+    }));
 
     const resize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-      generateStars(canvas.width, canvas.height);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cw = canvas.clientWidth;
+      ch = canvas.clientHeight;
+      canvas.width = Math.round(cw * dpr);
+      canvas.height = Math.round(ch * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener("resize", resize);
+
+    const isHighlighted = (n: WebNode): boolean => {
+      const q = searchRef.current.trim().toLowerCase();
+      if (q && n.label.toLowerCase().includes(q)) return true;
+      const lang = activeLangRef.current;
+      if (lang) {
+        if (n.kind === "hub") return n.lang === lang;
+        if (n.kind === "repo") return (n.lang ?? "Other") === lang;
+        return true;
+      }
+      return false;
     };
 
-    resize();
-    window.addEventListener('resize', resize);
-    animationRef.current = requestAnimationFrame(animate);
+    const connectedToHover = (link: WebLink, h: WebNode | null): boolean =>
+      !!h && (link.a === h || link.b === h);
+
+    const step = (dt: number) => {
+      const ns = nodesRef.current;
+      const ls = linksRef.current;
+
+      // repulsion
+      for (let i = 0; i < ns.length; i++) {
+        const a = ns[i];
+        for (let j = i + 1; j < ns.length; j++) {
+          const b = ns[j];
+          const dx = a.x - b.x;
+          const dy = a.y - b.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 > 40000 || d2 < 1) continue; // repel only within 200px
+          const d = Math.sqrt(d2);
+          let f = (2600 / d2) * (a.kind === "repo" && b.kind === "repo" ? 0.6 : 1);
+          if (f > 3) f = 3;
+          const fx = (dx / d) * f;
+          const fy = (dy / d) * f;
+          if (!a.pinned) { a.vx += fx; a.vy += fy; }
+          if (!b.pinned) { b.vx -= fx; b.vy -= fy; }
+        }
+      }
+
+      // springs
+      for (const l of ls) {
+        const dx = l.b.x - l.a.x;
+        const dy = l.b.y - l.a.y;
+        const d = Math.max(Math.sqrt(dx * dx + dy * dy), 1);
+        const f = (d - l.rest) * l.strength;
+        const fx = (dx / d) * f;
+        const fy = (dy / d) * f;
+        if (!l.a.pinned) { l.a.vx += fx; l.a.vy += fy; }
+        if (!l.b.pinned) { l.b.vx -= fx; l.b.vy -= fy; }
+      }
+
+      // integrate + keep the web alive
+      const t = performance.now() / 1000;
+      for (const n of ns) {
+        if (n.pinned) { n.vx = 0; n.vy = 0; continue; }
+        // gentle organic drift
+        n.vx += Math.sin(t * 0.7 + n.phase) * 0.05;
+        n.vy += Math.cos(t * 0.6 + n.phase * 1.3) * 0.05;
+        // soft pull toward the world origin keeps the web compact
+        n.vx -= n.x * 0.0004;
+        n.vy -= n.y * 0.0004;
+
+        n.vx *= 0.86;
+        n.vy *= 0.86;
+        const sp = Math.sqrt(n.vx * n.vx + n.vy * n.vy);
+        if (sp > 14) { n.vx = (n.vx / sp) * 14; n.vy = (n.vy / sp) * 14; }
+        n.x += n.vx * dt * 60;
+        n.y += n.vy * dt * 60;
+      }
+    };
+
+    const draw = (now: number) => {
+      const t = now / 1000;
+      const cam = camRef.current;
+      const target = camTargetRef.current;
+
+      // smooth camera flight
+      cam.x += (target.x - cam.x) * 0.1;
+      cam.y += (target.y - cam.y) * 0.1;
+      cam.zoom += (target.zoom - cam.zoom) * 0.12;
+
+      ctx.clearRect(0, 0, cw, ch);
+
+      // background
+      const bg = ctx.createRadialGradient(cw / 2, ch / 2, 0, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
+      bg.addColorStop(0, "#0d1526");
+      bg.addColorStop(0.55, "#080c17");
+      bg.addColorStop(1, "#05070d");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, cw, ch);
+
+      // nebula accents
+      const neb1x = cw / 2 + Math.sin(t * 0.1) * 60;
+      const neb1y = ch / 3 + Math.cos(t * 0.13) * 40;
+      const neb = ctx.createRadialGradient(neb1x, neb1y, 0, neb1x, neb1y, 380);
+      neb.addColorStop(0, "rgba(56,110,220,0.10)");
+      neb.addColorStop(1, "rgba(56,110,220,0)");
+      ctx.fillStyle = neb;
+      ctx.fillRect(0, 0, cw, ch);
+      const neb2x = cw / 3 + Math.cos(t * 0.09) * 50;
+      const neb2y = (ch * 2) / 3 + Math.sin(t * 0.11) * 40;
+      const neb2 = ctx.createRadialGradient(neb2x, neb2y, 0, neb2x, neb2y, 320);
+      neb2.addColorStop(0, "rgba(140,60,200,0.08)");
+      neb2.addColorStop(1, "rgba(140,60,200,0)");
+      ctx.fillStyle = neb2;
+      ctx.fillRect(0, 0, cw, ch);
+
+      // twinkling stars with parallax
+      for (const s of stars) {
+        const sx = (((s.x - cam.x * s.depth * cam.zoom) % cw) + cw) % cw;
+        const sy = (((s.y - cam.y * s.depth * cam.zoom) % ch) + ch) % ch;
+        const alpha = 0.25 + 0.75 * Math.abs(Math.sin(t * s.tw + s.ph));
+        ctx.globalAlpha = alpha * 0.8;
+        ctx.fillStyle = "#cfe4ff";
+        ctx.beginPath();
+        ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      const ns = nodesRef.current;
+      const ls = linksRef.current;
+      const h = hoverRef.current;
+      const sel = selectedNodeRef.current;
+      const focus = h ?? sel;
+
+      // links
+      for (const l of ls) {
+        const pa = worldToScreen(l.a.x, l.a.y, cam, cw, ch);
+        const pb = worldToScreen(l.b.x, l.b.y, cam, cw, ch);
+        const hot = connectedToHover(l, focus);
+        const lit = isHighlighted(l.b) || isHighlighted(l.a);
+        ctx.beginPath();
+        ctx.moveTo(pa.sx, pa.sy);
+        ctx.lineTo(pb.sx, pb.sy);
+        if (hot) {
+          ctx.strokeStyle = "rgba(120,190,255,0.85)";
+          ctx.lineWidth = 2 * cam.zoom;
+          ctx.setLineDash([6, 6]);
+          ctx.lineDashOffset = -t * 30;
+        } else if (lit) {
+          ctx.strokeStyle = l.b.color;
+          ctx.globalAlpha = 0.7;
+          ctx.lineWidth = 1.6 * cam.zoom;
+          ctx.setLineDash([]);
+        } else {
+          ctx.strokeStyle = "#3b6ea5";
+          ctx.globalAlpha = l.a.kind === "center" ? 0.3 : 0.16;
+          ctx.lineWidth = Math.max(1, 1.1 * cam.zoom);
+          ctx.setLineDash([]);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
+
+      // nodes (repos first, then hubs, then center on top)
+      const order = [...ns].sort((a, b) => {
+        const w = (n: WebNode) => (n.kind === "repo" ? 0 : n.kind === "hub" ? 1 : 2);
+        return w(a) - w(b);
+      });
+      for (const n of order) {
+        const p = worldToScreen(n.x, n.y, cam, cw, ch);
+        const pulse = 1 + 0.09 * Math.sin(t * 2 + n.phase);
+        const r = n.r * pulse * cam.zoom;
+        const hot = n === focus;
+        const lit = isHighlighted(n);
+        const isSel = sel?.id === n.id;
+
+        // glow
+        const glowR = r * (hot || isSel ? 3.4 : lit ? 2.8 : 2.1);
+        const glow = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, glowR);
+        glow.addColorStop(0, hexA(n.color, hot || isSel ? 0.55 : lit ? 0.4 : 0.22));
+        glow.addColorStop(1, hexA(n.color, 0));
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, glowR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // hub rotating ring
+        if (n.kind === "hub" || n.kind === "center") {
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, r + 6 * cam.zoom + 2, 0, Math.PI * 2);
+          ctx.strokeStyle = hexA(n.color, hot ? 0.9 : 0.45);
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 7]);
+          ctx.lineDashOffset = n.kind === "center" ? -t * 22 : t * 14;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // body
+        const body = ctx.createRadialGradient(p.sx - r * 0.3, p.sy - r * 0.3, r * 0.1, p.sx, p.sy, r);
+        body.addColorStop(0, lighten(n.color, hot ? 0.55 : 0.25));
+        body.addColorStop(1, n.color);
+        ctx.fillStyle = body;
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (isSel) {
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, r + 9 + 2 * Math.sin(t * 3), 0, Math.PI * 2);
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2;
+          ctx.globalAlpha = 0.9;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        // center avatar text
+        if (n.kind === "center") {
+          ctx.fillStyle = "#04070d";
+          ctx.font = `bold ${Math.max(11, r * 0.62)}px "Segoe UI", system-ui, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("ZN", p.sx, p.sy);
+        }
+
+        // labels
+        const showLabel = n.kind !== "repo" || cam.zoom > 1.15 || hot || lit || isSel;
+        if (showLabel) {
+          ctx.font = `${n.kind === "repo" ? 11 : 12.5}px "Segoe UI", system-ui, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          const lx = p.sx;
+          const ly = p.sy + r + 5;
+          if (hot || isSel || lit || n.kind !== "repo") {
+            ctx.fillStyle = "rgba(4,7,13,0.65)";
+            const w = ctx.measureText(n.label).width + 10;
+            roundRect(ctx, lx - w / 2, ly - 2, w, 16, 5);
+            ctx.fill();
+          }
+          ctx.fillStyle = hot || isSel ? "#ffffff" : lit ? "#dbe7ff" : "rgba(190,205,230,0.85)";
+          ctx.fillText(n.label, lx, ly);
+        }
+      }
+
+      // tooltip for hovered node
+      if (h && h !== dragNodeRef.current) {
+        const p = worldToScreen(h.x, h.y, cam, cw, ch);
+        const lines: string[] = [h.label];
+        if (h.kind === "repo" && h.repo) {
+          if (h.repo.lang) lines.push(h.repo.lang);
+          lines.push(`${h.repo.stars} star${h.repo.stars === 1 ? "" : "s"}`);
+        } else if (h.kind === "hub" && h.lang) {
+          lines.push(`${REPOS.filter((r) => (r.lang ?? "Other") === h.lang).length} repos`);
+        } else if (h.kind === "center") {
+          lines.push(`${REPOS.length} public repos`);
+        }
+        ctx.font = '12px "Segoe UI", system-ui, sans-serif';
+        const w = Math.max(...lines.map((s) => ctx.measureText(s).width)) + 22;
+        const boxH = lines.length * 16 + 14;
+        let bx = p.sx + 14;
+        let by = p.sy - boxH - 10;
+        if (bx + w > cw - 8) bx = p.sx - w - 14;
+        if (by < 8) by = p.sy + 14;
+        ctx.fillStyle = "rgba(10,16,28,0.92)";
+        roundRect(ctx, bx, by, w, boxH, 8);
+        ctx.fill();
+        ctx.strokeStyle = hexA(h.color, 0.8);
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        lines.forEach((line, i) => {
+          ctx.fillStyle = i === 0 ? "#ffffff" : "#9fb6d9";
+          ctx.fillText(line, bx + 11, by + 10 + i * 16);
+        });
+      }
+
+      // vignette
+      const vig = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.45, cw / 2, ch / 2, Math.max(cw, ch) * 0.8);
+      vig.addColorStop(0, "rgba(0,0,0,0)");
+      vig.addColorStop(1, "rgba(0,0,0,0.5)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, cw, ch);
+    };
+
+    const loop = (now: number) => {
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      if (!pausedRef.current) step(dt);
+      draw(now);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
 
     return () => {
-      window.removeEventListener('resize', resize);
-      cancelAnimationFrame(animationRef.current);
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", resize);
     };
-  }, [animate, generateStars]);
+  }, [worldToScreen]);
 
-  const handleCanvasClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+  /* ---------- pointer interaction ---------- */
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
 
-    let clicked = false;
-    for (const planet of planetsRef.current) {
-      if (planet.currentX !== undefined && planet.currentY !== undefined) {
-        const dx = mouseX - planet.currentX;
-        const dy = mouseY - planet.currentY;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const hitRadius = Math.max(planet.radius + 8, 15);
+    const localPos = (e: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    };
 
-        if (dist < hitRadius) {
-          setSelectedPlanet(planet);
-          setPanelVisible(true);
-          clicked = true;
-          break;
-        }
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      zoomAt(e.clientX - rect.left, e.clientY - rect.top, e.deltaY < 0 ? 1.12 : 1 / 1.12);
+    };
+
+    const zoomAt = (sx: number, sy: number, factor: number) => {
+      const cam = camRef.current;
+      const target = camTargetRef.current;
+      const cw = canvas.clientWidth;
+      const ch = canvas.clientHeight;
+      const before = screenToWorld(sx, sy, cam, cw, ch);
+      const z = Math.min(4.5, Math.max(0.35, cam.zoom * factor));
+      cam.zoom = z;
+      target.zoom = z;
+      // keep the point under the cursor stable
+      const after = screenToWorld(sx, sy, cam, cw, ch);
+      cam.x += after.wx - before.wx;
+      cam.y += after.wy - before.wy;
+      target.x = cam.x;
+      target.y = cam.y;
+    };
+
+    const onDown = (e: PointerEvent) => {
+      canvas.setPointerCapture(e.pointerId);
+      const p = localPos(e);
+      pointersRef.current.set(e.pointerId, p);
+      if (pointersRef.current.size === 2) {
+        const [a, b] = Array.from(pointersRef.current.values());
+        pinchRef.current = {
+          dist: Math.hypot(a.x - b.x, a.y - b.y),
+          zoom: camRef.current.zoom,
+        };
+        dragNodeRef.current = null;
+        return;
       }
-    }
-
-    if (!clicked) {
-      setPanelVisible(false);
-      setTimeout(() => setSelectedPlanet(null), 400);
-    }
-  }, []);
-
-  const handleCanvasMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
-
-    let hovering = false;
-    for (const planet of planetsRef.current) {
-      if (planet.currentX !== undefined && planet.currentY !== undefined) {
-        const dx = mouseX - planet.currentX;
-        const dy = mouseY - planet.currentY;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const hitRadius = Math.max(planet.radius + 8, 15);
-
-        if (dist < hitRadius) {
-          hovering = true;
-          break;
-        }
-      }
-    }
-
-    canvas.style.cursor = hovering ? 'pointer' : 'default';
-  }, []);
-
-  // Draw planet icon when selected
-  useEffect(() => {
-    if (!selectedPlanet || !iconCanvasRef.current) return;
-    const iconCanvas = iconCanvasRef.current;
-    const iconCtx = iconCanvas.getContext('2d');
-    if (!iconCtx) return;
-
-    iconCtx.clearRect(0, 0, 60, 60);
-
-    const iconGradient = iconCtx.createRadialGradient(25, 25, 0, 30, 30, 25);
-    iconGradient.addColorStop(0, selectedPlanet.gradient[0]);
-    iconGradient.addColorStop(1, selectedPlanet.gradient[selectedPlanet.gradient.length - 1]);
-
-    iconCtx.beginPath();
-    iconCtx.arc(30, 30, 25, 0, Math.PI * 2);
-    iconCtx.fillStyle = iconGradient;
-    iconCtx.fill();
-
-    if (selectedPlanet.hasRings) {
-      iconCtx.beginPath();
-      iconCtx.ellipse(30, 30, 30, 8, -0.3, 0, Math.PI * 2);
-      iconCtx.strokeStyle = 'rgba(210, 180, 100, 0.7)';
-      iconCtx.lineWidth = 2.5;
-      iconCtx.stroke();
-    }
-  }, [selectedPlanet]);
-
-  // Keyboard controls
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
-        e.preventDefault();
-        setIsPlaying(prev => !prev);
-      } else if (e.code === 'Escape') {
-        setPanelVisible(false);
-        setTimeout(() => setSelectedPlanet(null), 400);
+      const hit = nodeAt(p.x, p.y, canvas.clientWidth, canvas.clientHeight);
+      downInfoRef.current = { x: p.x, y: p.y, t: performance.now(), moved: false };
+      if (hit) {
+        dragNodeRef.current = hit;
+        hit.pinned = true;
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+
+    const onMove = (e: PointerEvent) => {
+      const p = localPos(e);
+      const prev = pointersRef.current.get(e.pointerId);
+
+      if (pointersRef.current.has(e.pointerId)) pointersRef.current.set(e.pointerId, p);
+
+      // pinch zoom
+      if (pointersRef.current.size === 2 && pinchRef.current) {
+        const [a, b] = Array.from(pointersRef.current.values());
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        const factor = d / Math.max(pinchRef.current.dist, 1);
+        const rect = canvas.getBoundingClientRect();
+        const mx = (a.x + b.x) / 2 - rect.left;
+        const my = (a.y + b.y) / 2 - rect.top;
+        const cam = camRef.current;
+        const before = screenToWorld(mx, my, cam, canvas.clientWidth, canvas.clientHeight);
+        const z = Math.min(4.5, Math.max(0.35, pinchRef.current.zoom * factor));
+        cam.zoom = z;
+        camTargetRef.current.zoom = z;
+        const after = screenToWorld(mx, my, cam, canvas.clientWidth, canvas.clientHeight);
+        cam.x += after.wx - before.wx;
+        cam.y += after.wy - before.wy;
+        camTargetRef.current.x = cam.x;
+        camTargetRef.current.y = cam.y;
+        return;
+      }
+
+      const down = downInfoRef.current;
+
+      // dragging a node
+      if (dragNodeRef.current && down) {
+        const cam = camRef.current;
+        const w = screenToWorld(p.x, p.y, cam, canvas.clientWidth, canvas.clientHeight);
+        const n = dragNodeRef.current;
+        if (Math.hypot(p.x - down.x, p.y - down.y) > 4) down.moved = true;
+        n.vx = (w.wx - n.x) * 0.4;
+        n.vy = (w.wy - n.y) * 0.4;
+        n.x += (w.wx - n.x) * 0.55;
+        n.y += (w.wy - n.y) * 0.55;
+        return;
+      }
+
+      // panning the background
+      if (prev && down && !dragNodeRef.current) {
+        const dx = p.x - prev.x;
+        const dy = p.y - prev.y;
+        if (Math.hypot(p.x - down.x, p.y - down.y) > 4) down.moved = true;
+        const cam = camRef.current;
+        cam.x -= dx / cam.zoom;
+        cam.y -= dy / cam.zoom;
+        camTargetRef.current.x = cam.x;
+        camTargetRef.current.y = cam.y;
+        return;
+      }
+
+      // hover
+      const hit = nodeAt(p.x, p.y, canvas.clientWidth, canvas.clientHeight);
+      hoverRef.current = hit;
+      canvas.style.cursor = hit ? "pointer" : "grab";
+      const label = hit ? hit.label : null;
+      setHoverLabel((old) => (old === label ? old : label));
+    };
+
+    const onUp = (e: PointerEvent) => {
+      pointersRef.current.delete(e.pointerId);
+      if (pointersRef.current.size < 2) pinchRef.current = null;
+      const down = downInfoRef.current;
+      const drag = dragNodeRef.current;
+      downInfoRef.current = null;
+
+      if (drag) {
+        drag.pinned = drag.kind === "center";
+        dragNodeRef.current = null;
+      }
+
+      // treat as click: no movement, short press
+      if (down && !down.moved && performance.now() - down.t < 450) {
+        const p = localPos(e);
+        const hit = nodeAt(p.x, p.y, canvas.clientWidth, canvas.clientHeight);
+        if (hit) selectNode(hit);
+      }
+    };
+
+    const onDblClick = (e: MouseEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      const hit = nodeAt(e.clientX - rect.left, e.clientY - rect.top, canvas.clientWidth, canvas.clientHeight);
+      if (hit?.repo) window.open(hit.repo.url, "_blank", "noopener");
+      else if (hit?.kind === "center") window.open("https://github.com/ZemNyux", "_blank", "noopener");
+    };
+
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointermove", onMove);
+    canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointercancel", onUp);
+    canvas.addEventListener("dblclick", onDblClick);
+    return () => {
+      canvas.removeEventListener("wheel", onWheel);
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onUp);
+      canvas.removeEventListener("dblclick", onDblClick);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nodeAt, screenToWorld]);
+
+  /* ---------- selection / actions ---------- */
+
+  const selectNode = useCallback((n: WebNode) => {
+    selectedNodeRef.current = n;
+    setSelected(n);
+    camTargetRef.current = { x: n.x, y: n.y, zoom: Math.max(camTargetRef.current.zoom, 1.7) };
   }, []);
 
-  const closePanel = () => {
-    setPanelVisible(false);
-    setTimeout(() => setSelectedPlanet(null), 400);
-  };
+  const resetView = useCallback(() => {
+    camTargetRef.current = { x: 0, y: 0, zoom: 1 };
+    selectedNodeRef.current = null;
+    setSelected(null);
+  }, []);
+
+  const zoomBy = useCallback((factor: number) => {
+    const cam = camRef.current;
+    const z = Math.min(4.5, Math.max(0.35, cam.zoom * factor));
+    camTargetRef.current = { x: cam.x, y: cam.y, zoom: z };
+    cam.zoom = z;
+  }, []);
+
+  const togglePause = useCallback(() => {
+    pausedRef.current = !pausedRef.current;
+    setPaused(pausedRef.current);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.code === "Space") { e.preventDefault(); togglePause(); }
+      else if (e.key === "+" || e.key === "=") zoomBy(1.2);
+      else if (e.key === "-") zoomBy(1 / 1.2);
+      else if (e.key === "0") resetView();
+      else if (e.key === "Escape") { selectedNodeRef.current = null; setSelected(null); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [togglePause, zoomBy, resetView]);
+
+  /* ---------- render UI ---------- */
 
   return (
-    <>
-      <canvas
-        ref={canvasRef}
-        className="solar-canvas"
-        onClick={handleCanvasClick}
-        onMouseMove={handleCanvasMouseMove}
-      />
+    <div className="app">
+      <canvas ref={canvasRef} className="web-canvas" />
 
-      <div className="header">
-        <h1>☀️ Solar System Explorer</h1>
-        <div className="controls">
-          <button
-            className={`control-btn ${isPlaying ? 'active' : ''}`}
-            onClick={() => setIsPlaying(!isPlaying)}
-          >
-            <span>{isPlaying ? '⏸' : '▶'}</span>
-            <span>{isPlaying ? 'Pause' : 'Play'}</span>
+      <header className="hud hud-top">
+        <div className="brand">
+          <span className="brand-dot" />
+          <div>
+            <h1>ZemNyux · GitHub Web</h1>
+            <p>
+              {REPOS.length} repositories · {langs.length} language branches · {totalStars} stars
+            </p>
+          </div>
+        </div>
+        <div className="hud-controls">
+          <input
+            className="search"
+            type="text"
+            placeholder="Search repo..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              searchRef.current = e.target.value;
+            }}
+          />
+          <button className="btn" onClick={togglePause} title="Pause / resume physics (Space)">
+            {paused ? "▶ Play" : "⏸ Pause"}
           </button>
-          <div className="speed-control">
-            <label>Speed:</label>
-            <input
-              type="range"
-              className="speed-slider"
-              min="0.1"
-              max="5"
-              step="0.1"
-              value={speedMultiplier}
-              onChange={(e) => setSpeedMultiplier(parseFloat(e.target.value))}
-            />
-            <span className="speed-value">{speedMultiplier.toFixed(1)}x</span>
-          </div>
-          <label className="orbit-toggle">
-            <input
-              type="checkbox"
-              checked={showOrbits}
-              onChange={(e) => setShowOrbits(e.target.checked)}
-            />
-            Orbits
-          </label>
-          <label className="orbit-toggle">
-            <input
-              type="checkbox"
-              checked={showLabels}
-              onChange={(e) => setShowLabels(e.target.checked)}
-            />
-            Labels
-          </label>
+          <button className="btn" onClick={() => zoomBy(1.25)} title="Zoom in (+)">＋</button>
+          <button className="btn" onClick={() => zoomBy(1 / 1.25)} title="Zoom out (−)">－</button>
+          <button className="btn" onClick={resetView} title="Reset view (0)">⌂ Reset</button>
+          <a
+            className="btn btn-accent"
+            href="https://github.com/ZemNyux"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub ↗
+          </a>
         </div>
+      </header>
+
+      <div className="hud hud-langs">
+        <span className="langs-title">Branches:</span>
+        {langs.map(([lang, count]) => (
+          <button
+            key={lang}
+            className={`chip ${activeLang === lang ? "chip-active" : ""}`}
+            style={{ "--chip-color": langColor(lang === "Other" ? null : lang) } as CSSProperties}
+            onClick={() => {
+              const next = activeLang === lang ? null : lang;
+              setActiveLang(next);
+              activeLangRef.current = next;
+              if (!next) return;
+              const hub = nodesRef.current.find((n) => n.id === `hub:${lang}`);
+              if (hub) selectNode(hub);
+            }}
+          >
+            <i className="chip-dot" />
+            {lang} <b>{count}</b>
+          </button>
+        ))}
       </div>
 
-      <div className={`info-panel ${panelVisible ? 'visible' : ''}`}>
-        <button className="close-btn" onClick={closePanel}>×</button>
-        <canvas ref={iconCanvasRef} className="planet-icon" width="60" height="60" />
-        <h2>{selectedPlanet?.name || 'Planet'}</h2>
-        <div className="planet-type">{selectedPlanet?.type || ''}</div>
-        <div className="info-grid">
-          <div className="info-item">
-            <span className="label">Diameter</span>
-            <span className="value">{selectedPlanet?.diameter || '—'}</span>
-          </div>
-          <div className="info-item">
-            <span className="label">Distance from Sun</span>
-            <span className="value">{selectedPlanet?.distance || '—'}</span>
-          </div>
-          <div className="info-item">
-            <span className="label">Orbital Period</span>
-            <span className="value">{selectedPlanet?.period || '—'}</span>
-          </div>
-          <div className="info-item">
-            <span className="label">Moons</span>
-            <span className="value">{selectedPlanet?.moons || '—'}</span>
-          </div>
-        </div>
-        <div className="fun-fact">
-          <div className="fact-label">💡 Fun Fact</div>
-          <p>{selectedPlanet?.fact || '—'}</p>
-        </div>
-      </div>
+      {selected && (
+        <aside className="hud panel">
+          <button className="panel-close" onClick={() => { selectedNodeRef.current = null; setSelected(null); }}>
+            ×
+          </button>
+          {selected.kind === "repo" && selected.repo && (
+            <>
+              <span className="panel-kind" style={{ background: selected.color }}>
+                repository
+              </span>
+              <h2>{selected.repo.name}</h2>
+              {selected.repo.desc && <p className="panel-desc">{selected.repo.desc}</p>}
+              <div className="panel-meta">
+                <span><b style={{ color: selected.color }}>{selected.repo.lang ?? "—"}</b></span>
+                <span>★ {selected.repo.stars}</span>
+                <span>created {selected.repo.created}</span>
+              </div>
+              <div className="panel-actions">
+                <a className="btn btn-accent" href={selected.repo.url} target="_blank" rel="noopener noreferrer">
+                  Open on GitHub ↗
+                </a>
+                <button className="btn" onClick={() => selectNode(selected)}>
+                  Fly to node
+                </button>
+              </div>
+              <p className="panel-hint">Double-click on the node opens GitHub too</p>
+            </>
+          )}
+          {selected.kind === "hub" && (
+            <>
+              <span className="panel-kind" style={{ background: selected.color }}>
+                language branch
+              </span>
+              <h2>{selected.lang}</h2>
+              <p className="panel-desc">
+                {REPOS.filter((r) => (r.lang ?? "Other") === selected.lang).length} repositories connected
+                to this branch.
+              </p>
+              <ul className="panel-list">
+                {REPOS.filter((r) => (r.lang ?? "Other") === selected.lang).map((r) => (
+                  <li key={r.name}>
+                    <a href={r.url} target="_blank" rel="noopener noreferrer">{r.name}</a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {selected.kind === "center" && (
+            <>
+              <span className="panel-kind" style={{ background: selected.color }}>
+                profile
+              </span>
+              <h2>@ZemNyux</h2>
+              <p className="panel-desc">
+                IT STEP student · Backend direction. Every node of this web is a real public
+                repository from the GitHub profile.
+              </p>
+              <div className="panel-meta">
+                <span><b>{REPOS.length}</b> repos</span>
+                <span>★ {totalStars}</span>
+              </div>
+              <div className="panel-actions">
+                <a
+                  className="btn btn-accent"
+                  href="https://github.com/ZemNyux"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open profile ↗
+                </a>
+              </div>
+            </>
+          )}
+        </aside>
+      )}
 
-      <div className="hint" style={{ opacity: panelVisible ? 0 : 0.4 }}>
-        Click on any planet to learn more about it • Space to pause • Esc to close
-      </div>
-    </>
+      <footer className="hud hud-hint">
+        scroll — zoom · drag — pan / move node · click — details · double click — open repo · space —
+        pause {hoverLabel ? "· ◉ " + hoverLabel : ""}
+      </footer>
+    </div>
   );
+}
+
+/* ============================== helpers ============================== */
+
+function hexA(hex: string, a: number): string {
+  const h = hex.replace("#", "");
+  const r = parseInt(h.substring(0, 2), 16);
+  const g = parseInt(h.substring(2, 4), 16);
+  const b = parseInt(h.substring(4, 6), 16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+function lighten(hex: string, k: number): string {
+  const h = hex.replace("#", "");
+  const r = Math.min(255, parseInt(h.substring(0, 2), 16) + 255 * k);
+  const g = Math.min(255, parseInt(h.substring(2, 4), 16) + 255 * k);
+  const b = Math.min(255, parseInt(h.substring(4, 6), 16) + 255 * k);
+  return `rgb(${r | 0},${g | 0},${b | 0})`;
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }
