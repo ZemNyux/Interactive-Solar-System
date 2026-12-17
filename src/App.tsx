@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { REPOS, langColor, type RepoInfo } from "./data/repos";
+import { langColor, type RepoInfo } from "./data/repos";
+import { useRepos } from "./hooks/useRepos";
+import { LoadingIndicator } from "./components/LoadingIndicator";
 
 /* ============================== Types ============================== */
 
@@ -36,7 +38,7 @@ interface Camera {
 
 /* ============================== Graph ============================== */
 
-function buildGraph(): { nodes: WebNode[]; links: WebLink[] } {
+function buildGraph(repos: RepoInfo[]): { nodes: WebNode[]; links: WebLink[] } {
   const nodes: WebNode[] = [];
   const links: WebLink[] = [];
 
@@ -56,10 +58,10 @@ function buildGraph(): { nodes: WebNode[]; links: WebLink[] } {
   nodes.push(center);
 
   // Language "branch" hubs
-  const langs = Array.from(new Set(REPOS.map((r) => r.lang ?? "Other")));
+  const langs = Array.from(new Set(repos.map((r) => r.lang ?? "Other")));
   const hubs = new Map<string, WebNode>();
   langs.forEach((lang, i) => {
-    const count = REPOS.filter((r) => (r.lang ?? "Other") === lang).length;
+    const count = repos.filter((r) => (r.lang ?? "Other") === lang).length;
     const angle = (i / langs.length) * Math.PI * 2;
     const hub: WebNode = {
       id: `hub:${lang}`,
@@ -81,10 +83,10 @@ function buildGraph(): { nodes: WebNode[]; links: WebLink[] } {
   });
 
   // Repository nodes hanging on their language hub
-  REPOS.forEach((repo, i) => {
+  repos.forEach((repo, i) => {
     const lang = repo.lang ?? "Other";
     const hub = hubs.get(lang)!;
-    const angle = (i / REPOS.length) * Math.PI * 2 * 3.7;
+    const angle = (i / repos.length) * Math.PI * 2 * 3.7;
     const node: WebNode = {
       id: `repo:${repo.name}`,
       kind: "repo",
@@ -111,7 +113,11 @@ function buildGraph(): { nodes: WebNode[]; links: WebLink[] } {
 
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const graph = useMemo(buildGraph, []);
+
+  /* ---------- fetch repos data ---------- */
+  const { repos, loading, error, lastUpdated, refresh, clearCache } = useRepos();
+
+  const graph = useMemo(() => buildGraph(repos), [repos]);
   const nodesRef = useRef<WebNode[]>(graph.nodes);
   const linksRef = useRef<WebLink[]>(graph.links);
 
@@ -135,14 +141,14 @@ export default function App() {
 
   const langs = useMemo(() => {
     const counts = new Map<string, number>();
-    REPOS.forEach((r) => {
+    repos.forEach((r) => {
       const l = r.lang ?? "Other";
       counts.set(l, (counts.get(l) ?? 0) + 1);
     });
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
-  }, []);
+  }, [repos]);
 
-  const totalStars = useMemo(() => REPOS.reduce((s, r) => s + r.stars, 0), []);
+  const totalStars = useMemo(() => repos.reduce((s, r) => s + r.stars, 0), [repos]);
 
   /* ---------- coordinate helpers ---------- */
 
@@ -450,9 +456,9 @@ export default function App() {
           if (h.repo.lang) lines.push(h.repo.lang);
           lines.push(`${h.repo.stars} star${h.repo.stars === 1 ? "" : "s"}`);
         } else if (h.kind === "hub" && h.lang) {
-          lines.push(`${REPOS.filter((r) => (r.lang ?? "Other") === h.lang).length} repos`);
+          lines.push(`${repos.filter((r) => (r.lang ?? "Other") === h.lang).length} repos`);
         } else if (h.kind === "center") {
-          lines.push(`${REPOS.length} public repos`);
+          lines.push(`${repos.length} public repos`);
         }
         ctx.font = '12px "Segoe UI", system-ui, sans-serif';
         const w = Math.max(...lines.map((s) => ctx.measureText(s).width)) + 22;
@@ -655,7 +661,6 @@ export default function App() {
       canvas.removeEventListener("pointercancel", onUp);
       canvas.removeEventListener("dblclick", onDblClick);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nodeAt, screenToWorld]);
 
   /* ---------- selection / actions ---------- */
@@ -703,13 +708,16 @@ export default function App() {
     <div className="app">
       <canvas ref={canvasRef} className="web-canvas" />
 
+      {/* Loading / sync indicator */}
+      <LoadingIndicator loading={loading} error={error} lastUpdated={lastUpdated} onRefresh={refresh} onClearCache={clearCache} />
+
       <header className="hud hud-top">
         <div className="brand">
           <span className="brand-dot" />
           <div>
             <h1>ZemNyux · GitHub Web</h1>
             <p>
-              {REPOS.length} repositories · {langs.length} language branches · {totalStars} stars
+              {repos.length} repositories · {langs.length} language branches · {totalStars} stars
             </p>
           </div>
         </div>
@@ -798,11 +806,11 @@ export default function App() {
               </span>
               <h2>{selected.lang}</h2>
               <p className="panel-desc">
-                {REPOS.filter((r) => (r.lang ?? "Other") === selected.lang).length} repositories connected
+                {repos.filter((r) => (r.lang ?? "Other") === selected.lang).length} repositories connected
                 to this branch.
               </p>
               <ul className="panel-list">
-                {REPOS.filter((r) => (r.lang ?? "Other") === selected.lang).map((r) => (
+                {repos.filter((r) => (r.lang ?? "Other") === selected.lang).map((r) => (
                   <li key={r.name}>
                     <a href={r.url} target="_blank" rel="noopener noreferrer">{r.name}</a>
                   </li>
@@ -821,7 +829,7 @@ export default function App() {
                 repository from the GitHub profile.
               </p>
               <div className="panel-meta">
-                <span><b>{REPOS.length}</b> repos</span>
+                <span><b>{repos.length}</b> repos</span>
                 <span>★ {totalStars}</span>
               </div>
               <div className="panel-actions">

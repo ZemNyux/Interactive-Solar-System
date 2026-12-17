@@ -391,3 +391,50 @@ body {
     font-size: 10px;
   }
 }
+.hud-status {
+  position: absolute;
+  top: 64px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(10, 16, 28, 0.85);
+  border: 1px solid rgba(59, 110, 165, 0.3);
+  font-size: 11px;
+  z-index: 11;
+}
+
+.status-loading {
+  color: #79c0ff;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.status-error {
+  color: #f85149;
+}
+
+.status-updated {
+  color: #7ee787;
+}
+
+.btn-sm {
+  padding: 2px 8px;
+  font-size: 10px;
+  border-radius: 4px;
+  background: rgba(30, 45, 67, 0.9);
+  color: #dbe7ff;
+  border: 1px solid rgba(59, 110, 165, 0.4);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.btn-sm:hover {
+  background: rgba(56, 139, 253, 0.3);
+}

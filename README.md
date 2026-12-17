@@ -26,6 +26,40 @@ physics runs at 60 fps — no external graph libraries.
 - Keyboard: `Space` — pause, `+` / `-` — zoom, `0` — reset, `Esc` — deselect
 - Responsive layout for phones
 
+## New (v2)
+
+- **Auto-sync with GitHub API** — fetches real-time repo data on load, caches in localStorage
+- **Schema validation** — all repo data validated before rendering
+- **ESLint + TypeScript linting** — code quality checks via `npm run lint`
+- **CI/CD pipeline** — automated typecheck, lint, and build on every PR/push (GitHub Actions)
+- **Configurable settings** — centralized app config in `src/config/settings.ts`
+- **Loading indicator** — shows sync status, errors, and last update time
+
+## Project Structure
+
+```
+├── .github/workflows/ci.yml    # GitHub Actions CI pipeline
+├── src/
+│   ├── App.tsx                 # Main component (canvas rendering + UI)
+│   ├── main.tsx                # Entry point
+│   ├── index.css               # Global styles
+│   ├── config/
+│   │   └── settings.ts         # Centralized app configuration
+│   ├── data/
+│   │   └── repos.ts            # Fallback repo data + exports
+│   ├── services/
+│   │   └── github.ts           # GitHub API fetcher with caching
+│   ├── hooks/
+│   │   └── useRepos.ts         # React hook for repo data management
+│   ├── components/
+│   │   └── LoadingIndicator.tsx# Sync/loading status UI
+│   └── types/
+│       └── repo.ts             # TypeScript types + validation
+├── docs/preview.svg            # Preview screenshot
+├── .env.example                # Environment variables template
+└── package.json
+```
+
 ## Run locally
 
 ```bash
@@ -34,3 +68,33 @@ npm run dev
 ```
 
 Then open http://localhost:3000
+
+## Development commands
+
+| Command | Description |
+|---------|-------------|
+| `npm run dev` | Start Vite dev server on port 3000 |
+| `npm run build` | Production build |
+| `npm run preview` | Preview production build locally |
+| `npm run typecheck` | TypeScript type check |
+| `npm run lint` | ESLint code quality checks |
+
+## Configuration
+
+Edit `src/config/settings.ts` to customize:
+
+- `githubUsername` — GitHub profile to fetch repos from
+- `maxRepos` — max repos per API request (default 100)
+- `autoRefreshIntervalMs` — cache TTL in ms (default 5 min)
+- `vitePort` — dev server port
+- `zoomMin` / `zoomMax` — camera zoom limits
+
+## GitHub API Token (optional)
+
+Create a `.env` file with:
+
+```bash
+GITHUB_TOKEN=your_personal_access_token
+```
+
+This improves the GitHub API rate limit from 60 to 5,000 requests/hour.

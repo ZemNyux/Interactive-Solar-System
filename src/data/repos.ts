@@ -1,17 +1,11 @@
-export interface RepoInfo {
-  name: string;
-  lang: string | null;
-  stars: number;
-  desc: string | null;
-  created: string;
-  url: string;
-}
+/** Данные репозиториев — fallback (оффлайн) + GitHub API (онлайн) */
 
-/**
- * Real snapshot of the public repositories of https://github.com/ZemNyux
- * (fetched from the GitHub API on 2026-12-16).
- */
-export const REPOS: RepoInfo[] = [
+export { validateRepos, LANG_COLORS, langColor } from "../types/repo";
+export type { RepoInfo } from "../types/repo";
+export { fetchReposFromGitHub } from "../services/github";
+
+/** Fallback данные — snapshot публичных репозиториев ZemNyux */
+const FALLBACK_REPOS_DATA: Record<string, unknown>[] = [
   { name: "FavoriteFilmsWebAPI", lang: "C#", stars: 2, desc: "ASP.NET Core WEB API список ТОП-10 фильмов", created: "2026-09-16", url: "https://github.com/ZemNyux/FavoriteFilmsWebAPI" },
   { name: "Cplusplus", lang: "C++", stars: 2, desc: "1 lesson", created: "2025-03-13", url: "https://github.com/ZemNyux/Cplusplus" },
   { name: "Nikitabarbados", lang: null, stars: 2, desc: null, created: "2025-10-08", url: "https://github.com/ZemNyux/Nikitabarbados" },
@@ -71,18 +65,5 @@ export const REPOS: RepoInfo[] = [
   { name: "repository-firebase", lang: "C#", stars: 0, desc: "repository-firebase", created: "2026-09-01", url: "https://github.com/ZemNyux/repository-firebase" },
 ];
 
-/** Official GitHub language colors. */
-export const LANG_COLORS: Record<string, string> = {
-  "C#": "#178600",
-  "C++": "#f34b7d",
-  "C": "#555555",
-  "JavaScript": "#f1e05a",
-  "TypeScript": "#3178c6",
-  "Python": "#3572A5",
-  "HTML": "#e34c26",
-  "CSS": "#563d7c",
-};
-
-export function langColor(lang: string | null): string {
-  return (lang && LANG_COLORS[lang]) || "#8b949e";
-}
+/** Экспортируем fallback как статический массив (для offline) */
+export const FALLBACK_REPOS = FALLBACK_REPOS_DATA;
