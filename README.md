@@ -4,6 +4,10 @@
   <img src="docs/preview.svg" width="100%" alt="ZemNyux GitHub Web preview" />
 </p>
 
+<p align="center">
+  <a href="https://interactive-solar-system-demo.vercel.app/"><b>🌐 Live demo on Vercel</b></a>
+</p>
+
 Interactive "spider web" of the [ZemNyux](https://github.com/ZemNyux) GitHub profile.
 Instead of a solar system, the center of the universe is now the profile itself:
 every node of the web is a real public repository, grouped into glowing language
