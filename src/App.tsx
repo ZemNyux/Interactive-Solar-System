@@ -151,6 +151,16 @@ export default function App() {
   const particlesRef = useRef<Particle[]>([]);
   const MAX_PARTICLES = 600;
 
+  /* ---------- energy flow particles ---------- */
+  interface FlowParticle {
+    t: number;
+    speed: number;
+    linkIdx: number;
+    size: number;
+    alpha: number;
+  }
+  const flowsRef = useRef<FlowParticle[]>([]);
+
   function spawnParticles(x: number, y: number, count: number, color: string) {
     for (let i = 0; i < count; i++) {
       if (particlesRef.current.length >= MAX_PARTICLES) break;
@@ -272,15 +282,7 @@ export default function App() {
     const connectedToHover = (link: WebLink, h: WebNode | null): boolean =>
       !!h && (link.a === h || link.b === h);
 
-    // Energy flow particles along links
-    interface FlowParticle {
-      t: number;        // 0..1 progress along the link
-      speed: number;
-      linkIdx: number;
-      size: number;
-      alpha: number;
-    }
-    const flowsRef = useRef<FlowParticle[]>([]);
+    // Energy flow particles along links (flowsRef is declared at top level)
 
     const step = (dt: number) => {
       const ns = nodesRef.current;
