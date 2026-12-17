@@ -36,6 +36,20 @@ interface Camera {
   zoom: number;
 }
 
+/* ============================== Particle System ============================== */
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: string;
+  alpha: number;
+}
+
 /* ============================== Graph ============================== */
 
 function buildGraph(repos: RepoInfo[]): { nodes: WebNode[]; links: WebLink[] } {
@@ -133,6 +147,28 @@ export default function App() {
   const activeLangRef = useRef<string | null>(null);
   const selectedNodeRef = useRef<WebNode | null>(null);
 
+  /* ---------- particle system ---------- */
+  const particlesRef = useRef<Particle[]>([]);
+  const MAX_PARTICLES = 600;
+
+  function spawnParticles(x: number, y: number, count: number, color: string) {
+    for (let i = 0; i < count; i++) {
+      if (particlesRef.current.length >= MAX_PARTICLES) break;
+      const angle = Math.random() * Math.PI * 2;
+      const speed = Math.random() * 1.5 + 0.3;
+      particlesRef.current.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 0,
+        maxLife: Math.random() * 2 + 1,
+        size: Math.random() * 3 + 1,
+        color,
+        alpha: 1,
+      });
+    }
+  }
+
   const [selected, setSelected] = useState<WebNode | null>(null);
   const [paused, setPaused] = useState(false);
   const [activeLang, setActiveLang] = useState<string | null>(null);
@@ -190,14 +226,24 @@ export default function App() {
     let cw = 0;
     let ch = 0;
 
-    // starfield (screen-space with parallax)
-    const stars = Array.from({ length: 240 }, () => ({
-      x: Math.random() * 2200,
-      y: Math.random() * 1400,
-      size: Math.random() * 1.6 + 0.3,
-      depth: Math.random() * 0.35 + 0.05,
-      tw: Math.random() * 2 + 0.5,
+    // Enhanced starfield with parallax + depth layers
+    const stars = Array.from({ length: 320 }, () => ({
+      x: Math.random() * 2400,
+      y: Math.random() * 1600,
+      size: Math.random() * 2.2 + 0.2,
+      depth: Math.random() * 0.5 + 0.03,
+      tw: Math.random() * 2.5 + 0.4,
       ph: Math.random() * Math.PI * 2,
+    }));
+
+    // Background nebula clouds (world-space)
+    const nebulaClouds = Array.from({ length: 8 }, () => ({
+      x: Math.random() * 1600 - 400,
+      y: Math.random() * 1200 - 300,
+      r: Math.random() * 350 + 150,
+      color: ["#1a3a6e", "#3a1a6e", "#1a6e4a", "#6e3a1a", "#1a5a6e"][Math.floor(Math.random() * 5)],
+      depth: Math.random() * 0.3 + 0.05,
+      phase: Math.random() * Math.PI * 2,
     }));
 
     const resize = () => {
@@ -226,9 +272,20 @@ export default function App() {
     const connectedToHover = (link: WebLink, h: WebNode | null): boolean =>
       !!h && (link.a === h || link.b === h);
 
+    // Energy flow particles along links
+    interface FlowParticle {
+      t: number;        // 0..1 progress along the link
+      speed: number;
+      linkIdx: number;
+      size: number;
+      alpha: number;
+    }
+    const flowsRef = useRef<FlowParticle[]>([]);
+
     const step = (dt: number) => {
       const ns = nodesRef.current;
       const ls = linksRef.current;
+      const t = performance.now() / 1000;
 
       // repulsion
       for (let i = 0; i < ns.length; i++) {
@@ -238,7 +295,7 @@ export default function App() {
           const dx = a.x - b.x;
           const dy = a.y - b.y;
           const d2 = dx * dx + dy * dy;
-          if (d2 > 40000 || d2 < 1) continue; // repel only within 200px
+          if (d2 > 40000 || d2 < 1) continue;
           const d = Math.sqrt(d2);
           let f = (2600 / d2) * (a.kind === "repo" && b.kind === "repo" ? 0.6 : 1);
           if (f > 3) f = 3;
@@ -261,24 +318,79 @@ export default function App() {
         if (!l.b.pinned) { l.b.vx -= fx; l.b.vy -= fy; }
       }
 
+      // Gravity: center pulls everything gently (realistic orbital feel)
+      for (const n of ns) {
+        if (n.pinned || n.kind === "center") continue;
+        const dx = 0 - n.x;
+        const dy = 0 - n.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > 1) {
+          const gravForce = 80 / (dist + 50); // soft gravity falloff
+          n.vx += (dx / dist) * gravForce * dt * 60;
+          n.vy += (dy / dist) * gravForce * dt * 60;
+        }
+      }
+
       // integrate + keep the web alive
-      const t = performance.now() / 1000;
       for (const n of ns) {
         if (n.pinned) { n.vx = 0; n.vy = 0; continue; }
-        // gentle organic drift
+
+        // organic drift with turbulence
         n.vx += Math.sin(t * 0.7 + n.phase) * 0.05;
         n.vy += Math.cos(t * 0.6 + n.phase * 1.3) * 0.05;
-        // soft pull toward the world origin keeps the web compact
+
+        // soft pull toward origin (compactness)
         n.vx -= n.x * 0.0004;
         n.vy -= n.y * 0.0004;
 
+        // damping
         n.vx *= 0.86;
         n.vy *= 0.86;
+
         const sp = Math.sqrt(n.vx * n.vx + n.vy * n.vy);
         if (sp > 14) { n.vx = (n.vx / sp) * 14; n.vy = (n.vy / sp) * 14; }
         n.x += n.vx * dt * 60;
         n.y += n.vy * dt * 60;
       }
+
+      // Spawn ambient particles around hubs and center
+      for (const n of ns) {
+        if (n.kind === "repo") continue;
+        const sp = Math.sqrt(n.vx * n.vx + n.vy * n.vy);
+        if (sp > 2 || Math.sin(t * 3 + n.phase) > 0.95) {
+          spawnParticles(n.x, n.y, 1, n.color);
+        }
+      }
+
+      // Update energy flows along links
+      for (let i = 0; i < ls.length; i++) {
+        if (Math.random() < 0.03) {
+          flowsRef.current.push({ t: 0, speed: Math.random() * 0.4 + 0.2, linkIdx: i, size: Math.random() * 2 + 1, alpha: 1 });
+        }
+      }
+
+      // Update flow particles
+      const flows = flowsRef.current;
+      for (let i = flows.length - 1; i >= 0; i--) {
+        flows[i].t += flows[i].speed * dt;
+        if (flows[i].t > 1) flows.splice(i, 1);
+      }
+
+      // Update particles
+      const ps = particlesRef.current;
+      for (let i = ps.length - 1; i >= 0; i--) {
+        const p = ps[i];
+        p.life += dt;
+        if (p.life >= p.maxLife) { ps.splice(i, 1); continue; }
+        p.x += p.vx * dt * 60;
+        p.y += p.vy * dt * 60;
+        p.vx *= 0.97;
+        p.vy *= 0.97;
+        p.alpha = 1 - (p.life / p.maxLife);
+      }
+
+      // Cap particles
+      while (ps.length > MAX_PARTICLES) ps.shift();
     };
 
     const draw = (now: number) => {
@@ -293,7 +405,7 @@ export default function App() {
 
       ctx.clearRect(0, 0, cw, ch);
 
-      // background
+      // background gradient
       const bg = ctx.createRadialGradient(cw / 2, ch / 2, 0, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
       bg.addColorStop(0, "#0d1526");
       bg.addColorStop(0.55, "#080c17");
@@ -301,21 +413,24 @@ export default function App() {
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, cw, ch);
 
-      // nebula accents
-      const neb1x = cw / 2 + Math.sin(t * 0.1) * 60;
-      const neb1y = ch / 3 + Math.cos(t * 0.13) * 40;
-      const neb = ctx.createRadialGradient(neb1x, neb1y, 0, neb1x, neb1y, 380);
-      neb.addColorStop(0, "rgba(56,110,220,0.10)");
-      neb.addColorStop(1, "rgba(56,110,220,0)");
-      ctx.fillStyle = neb;
-      ctx.fillRect(0, 0, cw, ch);
-      const neb2x = cw / 3 + Math.cos(t * 0.09) * 50;
-      const neb2y = (ch * 2) / 3 + Math.sin(t * 0.11) * 40;
-      const neb2 = ctx.createRadialGradient(neb2x, neb2y, 0, neb2x, neb2y, 320);
-      neb2.addColorStop(0, "rgba(140,60,200,0.08)");
-      neb2.addColorStop(1, "rgba(140,60,200,0)");
-      ctx.fillStyle = neb2;
-      ctx.fillRect(0, 0, cw, ch);
+      // nebula clouds (world-space parallax)
+      for (const nc of nebulaClouds) {
+        const sx = ((nc.x - cam.x * nc.depth * 0.3) % (cw + nc.r * 2)) ;
+        const sy = ((nc.y - cam.y * nc.depth * 0.3) % (ch + nc.r * 2));
+        // wrap-around nebula rendering
+        for (let wx = -1; wx <= 1; wx++) {
+          for (let wy = -1; wy <= 1; wy++) {
+            const nx = sx + wx * (cw + nc.r * 2);
+            const ny = sy + wy * (ch + nc.r * 2);
+            const neb = ctx.createRadialGradient(nx, ny, 0, nx, ny, nc.r);
+            const pulse = 0.5 + 0.3 * Math.sin(t * 0.4 + nc.phase);
+            neb.addColorStop(0, hexA(nc.color, 0.06 * pulse));
+            neb.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = neb;
+            ctx.fillRect(nx - nc.r, ny - nc.r, nc.r * 2, nc.r * 2);
+          }
+        }
+      }
 
       // twinkling stars with parallax
       for (const s of stars) {
@@ -336,12 +451,15 @@ export default function App() {
       const sel = selectedNodeRef.current;
       const focus = h ?? sel;
 
-      // links
-      for (const l of ls) {
+      // ─── Links with energy flow effects ───
+      for (let i = 0; i < ls.length; i++) {
+        const l = ls[i];
         const pa = worldToScreen(l.a.x, l.a.y, cam, cw, ch);
         const pb = worldToScreen(l.b.x, l.b.y, cam, cw, ch);
         const hot = connectedToHover(l, focus);
         const lit = isHighlighted(l.b) || isHighlighted(l.a);
+
+        // base line
         ctx.beginPath();
         ctx.moveTo(pa.sx, pa.sy);
         ctx.lineTo(pb.sx, pb.sy);
@@ -356,21 +474,50 @@ export default function App() {
           ctx.lineWidth = 1.6 * cam.zoom;
           ctx.setLineDash([]);
         } else {
-          ctx.strokeStyle = "#3b6ea5";
+          // subtle gradient for base links
+          const grad = ctx.createLinearGradient(pa.sx, pa.sy, pb.sx, pb.sy);
+          grad.addColorStop(0, hexA(l.a.color, 0.15));
+          grad.addColorStop(0.5, hexA("#3b6ea5", 0.25));
+          grad.addColorStop(1, hexA(l.b.color, 0.15));
+          ctx.strokeStyle = grad;
           ctx.globalAlpha = l.a.kind === "center" ? 0.3 : 0.16;
           ctx.lineWidth = Math.max(1, 1.1 * cam.zoom);
           ctx.setLineDash([]);
         }
         ctx.stroke();
         ctx.setLineDash([]);
+
+        // energy flow particles along this link
+        for (const fp of flowsRef.current) {
+          if (fp.linkIdx !== i) continue;
+          const ft = fp.t;
+          const fx = pa.sx + (pb.sx - pa.sx) * ft;
+          const fy = pa.sy + (pb.sy - pa.sy) * ft;
+          ctx.beginPath();
+          ctx.arc(fx, fy, fp.size * cam.zoom, 0, Math.PI * 2);
+          ctx.fillStyle = hexA("#79c0ff", fp.alpha * 0.6);
+          ctx.fill();
+        }
+
         ctx.globalAlpha = 1;
       }
 
-      // nodes (repos first, then hubs, then center on top)
+      // ─── Particles (screen-space) ───
+      const ps = particlesRef.current;
+      for (const p of ps) {
+        const sp = worldToScreen(p.x, p.y, cam, cw, ch);
+        ctx.beginPath();
+        ctx.arc(sp.sx, sp.sy, p.size * cam.zoom * p.alpha, 0, Math.PI * 2);
+        ctx.fillStyle = hexA(p.color, p.alpha * 0.7);
+        ctx.fill();
+      }
+
+      // ─── Nodes ───
       const order = [...ns].sort((a, b) => {
         const w = (n: WebNode) => (n.kind === "repo" ? 0 : n.kind === "hub" ? 1 : 2);
         return w(a) - w(b);
       });
+
       for (const n of order) {
         const p = worldToScreen(n.x, n.y, cam, cw, ch);
         const pulse = 1 + 0.09 * Math.sin(t * 2 + n.phase);
@@ -379,45 +526,89 @@ export default function App() {
         const lit = isHighlighted(n);
         const isSel = sel?.id === n.id;
 
-        // glow
-        const glowR = r * (hot || isSel ? 3.4 : lit ? 2.8 : 2.1);
+        // outer glow (bloom)
+        const glowR = r * (hot || isSel ? 4.5 : lit ? 3.2 : 2.4);
         const glow = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, glowR);
-        glow.addColorStop(0, hexA(n.color, hot || isSel ? 0.55 : lit ? 0.4 : 0.22));
-        glow.addColorStop(1, hexA(n.color, 0));
+        glow.addColorStop(0, hexA(n.color, hot || isSel ? 0.65 : lit ? 0.35 : 0.18));
+        glow.addColorStop(0.4, hexA(n.color, (hot || isSel ? 0.2 : lit ? 0.12 : 0.05)));
+        glow.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = glow;
         ctx.beginPath();
         ctx.arc(p.sx, p.sy, glowR, 0, Math.PI * 2);
         ctx.fill();
 
-        // hub rotating ring
+        // orbital rings for hubs and center (multiple rotating rings)
         if (n.kind === "hub" || n.kind === "center") {
+          const ringCount = n.kind === "center" ? 3 : 2;
+          for (let ri = 0; ri < ringCount; ri++) {
+            const ringR = r + (8 + ri * 7) * cam.zoom;
+            const ringPhase = t * (1.5 + ri * 0.4) + n.phase + ri * Math.PI / 3;
+            ctx.beginPath();
+            // elliptical orbit for realism
+            ctx.ellipse(p.sx, p.sy, ringR, ringR * (0.65 + 0.15 * Math.sin(ringPhase)), ringPhase - Math.PI / 4, 0, Math.PI * 2);
+            const ringAlpha = hot ? 0.8 : 0.35;
+            ctx.strokeStyle = hexA(n.color, ringAlpha);
+            ctx.lineWidth = (1 + ri * 0.3) * cam.zoom;
+            ctx.setLineDash([3 + ri * 2, 6 + ri * 4]);
+            ctx.lineDashOffset = -t * (18 + ri * 8);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          // energy ring — solid rotating glow
+          const eRingR = r + 5 * cam.zoom;
           ctx.beginPath();
-          ctx.arc(p.sx, p.sy, r + 6 * cam.zoom + 2, 0, Math.PI * 2);
-          ctx.strokeStyle = hexA(n.color, hot ? 0.9 : 0.45);
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([4, 7]);
-          ctx.lineDashOffset = n.kind === "center" ? -t * 22 : t * 14;
+          ctx.arc(p.sx, p.sy, eRingR, 0, Math.PI * 2);
+          ctx.strokeStyle = hexA(n.color, hot ? 0.7 : 0.3);
+          ctx.lineWidth = 1.2 * cam.zoom;
           ctx.stroke();
-          ctx.setLineDash([]);
         }
 
-        // body
+        // body (gradient sphere)
         const body = ctx.createRadialGradient(p.sx - r * 0.3, p.sy - r * 0.3, r * 0.1, p.sx, p.sy, r);
         body.addColorStop(0, lighten(n.color, hot ? 0.55 : 0.25));
-        body.addColorStop(1, n.color);
+        body.addColorStop(0.7, n.color);
+        body.addColorStop(1, darken(n.color, 0.3));
         ctx.fillStyle = body;
         ctx.beginPath();
         ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
         ctx.fill();
 
+        // specular highlight (realistic sphere look)
+        const spec = ctx.createRadialGradient(p.sx - r * 0.35, p.sy - r * 0.35, 0, p.sx - r * 0.35, p.sy - r * 0.35, r * 0.6);
+        spec.addColorStop(0, "rgba(255,255,255,0.35)");
+        spec.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = spec;
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // selection ring (pulsing)
         if (isSel) {
+          const selPulseR = r + 10 + 3 * Math.sin(t * 3);
           ctx.beginPath();
-          ctx.arc(p.sx, p.sy, r + 9 + 2 * Math.sin(t * 3), 0, Math.PI * 2);
-          ctx.strokeStyle = "#ffffff";
+          ctx.arc(p.sx, p.sy, selPulseR, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(255,255,255,0.9)";
           ctx.lineWidth = 2;
-          ctx.globalAlpha = 0.9;
           ctx.stroke();
-          ctx.globalAlpha = 1;
+
+          // second ring offset
+          const selPulseR2 = r + 16 + 4 * Math.sin(t * 3 + Math.PI);
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, selPulseR2, 0, Math.PI * 2);
+          ctx.strokeStyle = hexA(n.color, 0.5);
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+
+        // hover glow ring
+        if (hot && !isSel) {
+          const hotPulseR = r + 8 + 2 * Math.sin(t * 4);
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, hotPulseR, 0, Math.PI * 2);
+          ctx.strokeStyle = hexA("#ffffff", 0.6 + 0.3 * Math.sin(t * 5));
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
         }
 
         // center avatar text
@@ -427,6 +618,17 @@ export default function App() {
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText("ZN", p.sx, p.sy);
+
+          // center pulse ring (big slow)
+          const bigPulseR = r + 20 * cam.zoom + 8 * Math.sin(t * 1.5);
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, bigPulseR, 0, Math.PI * 2);
+          ctx.strokeStyle = hexA("#58a6ff", 0.15 + 0.1 * Math.sin(t * 1.5));
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 12]);
+          ctx.lineDashOffset = -t * 15;
+          ctx.stroke();
+          ctx.setLineDash([]);
         }
 
         // labels
@@ -448,7 +650,7 @@ export default function App() {
         }
       }
 
-      // tooltip for hovered node
+      // ─── Tooltip for hovered node ───
       if (h && h !== dragNodeRef.current) {
         const p = worldToScreen(h.x, h.y, cam, cw, ch);
         const lines: string[] = [h.label];
@@ -479,7 +681,7 @@ export default function App() {
         });
       }
 
-      // vignette
+      // ─── Vignette ───
       const vig = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.45, cw / 2, ch / 2, Math.max(cw, ch) * 0.8);
       vig.addColorStop(0, "rgba(0,0,0,0)");
       vig.addColorStop(1, "rgba(0,0,0,0.5)");
@@ -498,11 +700,10 @@ export default function App() {
 
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("resize", resize);
     };
   }, [worldToScreen]);
 
-  /* ---------- pointer interaction ---------- */
+  /* ---------- pointer interaction (Google Maps-style zoom) ---------- */
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -513,27 +714,32 @@ export default function App() {
       return { x: e.clientX - rect.left, y: e.clientY - rect.top };
     };
 
+    // Google Maps-style wheel zoom: zoom toward cursor position with smooth inertia
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const rect = canvas.getBoundingClientRect();
-      zoomAt(e.clientX - rect.left, e.clientY - rect.top, e.deltaY < 0 ? 1.12 : 1 / 1.12);
-    };
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
 
-    const zoomAt = (sx: number, sy: number, factor: number) => {
       const cam = camRef.current;
       const target = camTargetRef.current;
       const cw = canvas.clientWidth;
       const ch = canvas.clientHeight;
-      const before = screenToWorld(sx, sy, cam, cw, ch);
-      const z = Math.min(4.5, Math.max(0.35, cam.zoom * factor));
-      cam.zoom = z;
-      target.zoom = z;
-      // keep the point under the cursor stable
-      const after = screenToWorld(sx, sy, cam, cw, ch);
-      cam.x += after.wx - before.wx;
-      cam.y += after.wy - before.wy;
-      target.x = cam.x;
-      target.y = cam.y;
+
+      // Calculate world position under cursor before zoom
+      const wx = (sx - cw / 2) / cam.zoom + cam.x;
+      const wy = (sy - ch / 2) / cam.zoom + cam.y;
+
+      // Apply zoom with smooth interpolation target (Google Maps style)
+      const newZoom = Math.min(4.5, Math.max(0.35, cam.zoom * factor));
+      target.zoom = newZoom;
+
+      // Adjust center so the point under cursor stays fixed
+      const newCamX = wx - ((sx - cw / 2) / newZoom);
+      const newCamY = wy - ((sy - ch / 2) / newZoom);
+      target.x = newCamX;
+      target.y = newCamY;
     };
 
     const onDown = (e: PointerEvent) => {
@@ -870,6 +1076,14 @@ function lighten(hex: string, k: number): string {
   const r = Math.min(255, parseInt(h.substring(0, 2), 16) + 255 * k);
   const g = Math.min(255, parseInt(h.substring(2, 4), 16) + 255 * k);
   const b = Math.min(255, parseInt(h.substring(4, 6), 16) + 255 * k);
+  return `rgb(${r | 0},${g | 0},${b | 0})`;
+}
+
+function darken(hex: string, k: number): string {
+  const h = hex.replace("#", "");
+  const r = Math.max(0, parseInt(h.substring(0, 2), 16) - 255 * k);
+  const g = Math.max(0, parseInt(h.substring(2, 4), 16) - 255 * k);
+  const b = Math.max(0, parseInt(h.substring(4, 6), 16) - 255 * k);
   return `rgb(${r | 0},${g | 0},${b | 0})`;
 }
 

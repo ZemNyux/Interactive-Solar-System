@@ -15,15 +15,21 @@ physics runs at 60 fps — no external graph libraries.
 ## Features
 
 - Force-directed web of all public repositories, hanging on language branch hubs
-- Zoom with mouse wheel / pinch, pan by dragging the background
+- **Google Maps-style scroll zoom** — mouse wheel zooms toward cursor position with smooth inertia
+- Pinch-to-zoom on touch devices, pan by dragging the background
 - Drag any node — the web stretches and bounces back organically
 - Click a node: smooth fly-to camera + info panel (description, language, stars, created date)
 - Double-click a repo node: opens the GitHub repository in a new tab
 - Live search highlight, language branch filter chips
-- Starry background with parallax, twinkling stars, nebula glow, node pulses,
-  rotating hub rings, animated dashed link highlights
+- **Particle system** — 600+ ambient particles spawning around hubs and center with fade-out effects
+- **Energy flow particles** — glowing dots traveling along links between nodes
+- Starry background with parallax, twinkling stars, nebula clouds with depth-based parallax
+- **Orbital rings** — multiple rotating dashed ellipses around hub and center nodes (realistic orbit feel)
+- **Realistic sphere shading** — specular highlights + gradient shading on every node for 3D look
+- Pulsing selection rings, hover glow effects, animated link gradients
 - Pause / resume physics, zoom buttons, reset view
 - Keyboard: `Space` — pause, `+` / `-` — zoom, `0` — reset, `Esc` — deselect
+- **Gravitational pull** — gentle gravity toward center for orbital-like node behavior
 - Responsive layout for phones
 
 ## New (v2)

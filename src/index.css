@@ -32,6 +32,10 @@ body {
   touch-action: none;
 }
 
+.web-canvas:active {
+  cursor: grabbing;
+}
+
 /* ---------- HUD ---------- */
 
 .hud {
